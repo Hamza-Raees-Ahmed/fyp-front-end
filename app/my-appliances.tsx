@@ -1,7 +1,7 @@
 
 import { API } from "@/services/api";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -18,7 +18,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-
 // ================= TYPES =================
 type Appliance = {
   id?: number;
@@ -257,7 +256,7 @@ const handleUpdateAppliance = async (item: Appliance) => {
     const payload = {
       appliance_name: item.selected,
       quantity: Number(item.quantity || 0),
-      daily_hours: Number(item.usage || 0), // ✅ FIX HERE
+      usage_hours: Number(item.usage || 0), // ✅ FIX HERE
       power_rating: Number(item.power || 0),
     };
 

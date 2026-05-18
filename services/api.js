@@ -1,4 +1,3 @@
-import axios from "axios";
 
 
-export const API = "http://10.154.166.135:8000";
+export const API = "https://hamza088015-mareej-backend.hf.space";

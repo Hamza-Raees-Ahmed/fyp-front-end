@@ -1,10 +1,10 @@
-//done
 import { API } from "@/services/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -29,33 +29,32 @@ export default function SystemDetailsScreen() {
   const [powerUnit, setPowerUnit] = useState("W");
   const [panelQuantity, setPanelQuantity] = useState(0);
 
-  // Selection states for gray/dark text logic
   const [isPanelSelected, setIsPanelSelected] = useState(false);
   const [isInverterSelected, setIsInverterSelected] = useState(false);
 
-  // Modal visibility
   const [unitModalVisible, setUnitModalVisible] = useState(false);
   const [panelModalVisible, setPanelModalVisible] = useState(false);
   const [inverterModalVisible, setInverterModalVisible] = useState(false);
   const [powerUnitModalVisible, setPowerUnitModalVisible] = useState(false);
-  const [loading, setLoading] = useState(false);
-
+  const [loading, setLoading] = useState(false); // ✅ Loading state
 
   const router = useRouter();
 
   const increasePanel = () => setPanelQuantity((prev) => prev + 1);
   const decreasePanel = () =>
     setPanelQuantity((prev) => (prev > 0 ? prev - 1 : 0));
+
   const submitSystem = async () => {
     try {
-       const userId = await AsyncStorage.getItem("userId");
-      console.log(userId,"useridddddddd")
+      const userId = await AsyncStorage.getItem("userId");
+      console.log(userId, "useridddddddd");
 
       if (!userId) {
         Alert.alert("Error", "User not found");
         return;
       }
-      setLoading(true);
+
+      setLoading(true); // ✅ Loading shuru
 
       const payload = {
         system_size_kw: parseFloat(solarSize),
@@ -65,30 +64,25 @@ export default function SystemDetailsScreen() {
         inverter_type: inverterType,
         has_battery: hasBattery,
         battery_capacity: hasBattery ? parseFloat(batteryCapacity) : null,
-        user_id: userId, // 🔥 replace with real logged-in user id later
+        user_id: userId,
       };
 
-      const response = await axios.post(
-        `${API}/solar-system/add`,
-        payload,);
-  console.log(response,"+++++++++++++++ response")
+      const response = await axios.post(`${API}/solar-system/add`, payload);
+      console.log(response, "+++++++++++++++ response");
       console.log("SUCCESS:", response.data);
 
       Alert.alert("Success", "System saved successfully");
-
       router.push("/appliance-usage-pattern");
 
     } catch (error) {
-      const err = error;
-
+      const err = error as any;
       console.log("ERROR:", err?.response?.data || err?.message);
-
       Alert.alert(
         "Error",
         err?.response?.data?.detail || err?.message || "Something went wrong"
       );
     } finally {
-      setLoading(false);
+      setLoading(false); // ✅ Loading band
     }
   };
 
@@ -97,6 +91,16 @@ export default function SystemDetailsScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.screen}
     >
+      {/* ✅ Loading Modal */}
+      <Modal transparent visible={loading} animationType="fade">
+        <View style={styles.loadingOverlay}>
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color="#28a745" />
+            <Text style={styles.loadingText}>Adding system details...</Text>
+          </View>
+        </View>
+      </Modal>
+
       <View style={styles.cardWrapper}>
         <View style={styles.mainCard}>
           <Text style={styles.title}>
@@ -114,6 +118,7 @@ export default function SystemDetailsScreen() {
               placeholder="eg.3kW"
               placeholderTextColor="#999"
               style={[styles.fullInput, solarSize ? styles.darkText : null]}
+              editable={!loading}
             />
           </View>
 
@@ -122,20 +127,16 @@ export default function SystemDetailsScreen() {
             <Text style={styles.label}>Panel type</Text>
             <Pressable
               style={styles.dropdownInput}
-              onPress={() => setPanelModalVisible(true)}
+              onPress={() => !loading && setPanelModalVisible(true)}
             >
-              <Text
-                style={
-                  isPanelSelected ? styles.darkText : styles.placeholderText
-                }
-              >
+              <Text style={isPanelSelected ? styles.darkText : styles.placeholderText}>
                 {panelType}
               </Text>
               <Text style={styles.arrowIcon}>▼</Text>
             </Pressable>
           </View>
 
-          {/* 3. Area of one panel */}
+          {/* 3. Number of Panels */}
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Numbers of Panels</Text>
             <View style={styles.row}>
@@ -150,23 +151,8 @@ export default function SystemDetailsScreen() {
                   { flex: 2.5 },
                   panelArea ? styles.darkText : null,
                 ]}
+                editable={!loading}
               />
-              {/* <View style={styles.counterBox}>
-                <Pressable onPress={decreasePanel} style={styles.counterBtn}>
-                  <Text style={styles.counterIcon}>-</Text>
-                </Pressable>
-                <Text style={styles.counterVal}>{panelQuantity}</Text>
-                <Pressable onPress={increasePanel} style={styles.counterBtn}>
-                  <Text style={styles.counterIcon}>+</Text>
-                </Pressable>
-              </View> */}
-              {/* <Pressable
-                style={styles.unitTagSmall}
-                onPress={() => setUnitModalVisible(true)}
-              >
-                <Text style={styles.unitTagText}>{unit}</Text>
-                <Text style={styles.unitTagArrow}>▼</Text>
-              </Pressable> */}
             </View>
           </View>
 
@@ -185,14 +171,8 @@ export default function SystemDetailsScreen() {
                   { flex: 1, marginRight: 10 },
                   powerOutput ? styles.darkText : null,
                 ]}
+                editable={!loading}
               />
-              {/* <Pressable
-                style={styles.unitTagSmall}
-                onPress={() => setPowerUnitModalVisible(true)}
-              >
-                <Text style={styles.unitTagText}>{powerUnit}</Text>
-                <Text style={styles.unitTagArrow}>▼</Text>
-              </Pressable> */}
             </View>
           </View>
 
@@ -201,13 +181,9 @@ export default function SystemDetailsScreen() {
             <Text style={styles.label}>Inverter type</Text>
             <Pressable
               style={styles.dropdownInput}
-              onPress={() => setInverterModalVisible(true)}
+              onPress={() => !loading && setInverterModalVisible(true)}
             >
-              <Text
-                style={
-                  isInverterSelected ? styles.darkText : styles.placeholderText
-                }
-              >
+              <Text style={isInverterSelected ? styles.darkText : styles.placeholderText}>
                 {inverterType}
               </Text>
               <Text style={styles.arrowIcon}>▼</Text>
@@ -223,6 +199,7 @@ export default function SystemDetailsScreen() {
               trackColor={{ false: "#999", true: "#28a745" }}
               thumbColor={"#fff"}
               style={styles.switchStyle}
+              disabled={loading}
             />
           </View>
 
@@ -241,19 +218,26 @@ export default function SystemDetailsScreen() {
                   { width: "45%" },
                   batteryCapacity ? styles.darkText : null,
                 ]}
+                editable={!loading}
               />
             </View>
           )}
 
+          {/* ✅ Next Button — loading mein disabled */}
           <Pressable
-            style={styles.nextButton}
+            style={[styles.nextButton, loading && { opacity: 0.6 }]}
             onPress={submitSystem}
+            disabled={loading}
           >
-            <Text style={styles.nextText}>Next</Text>
+            <Text style={styles.nextText}>
+              {loading ? "Saving..." : "Next"}
+            </Text>
           </Pressable>
+
           <Pressable
-            style={styles.backButton}
-            onPress={() => router.push("/welcome")}
+            style={[styles.backButton, loading && { opacity: 0.6 }]}
+            onPress={() => !loading && router.push("/welcome")}
+            disabled={loading}
           >
             <Text style={styles.backText}>Back</Text>
           </Pressable>
@@ -266,7 +250,7 @@ export default function SystemDetailsScreen() {
         </View>
       </View>
 
-      {/* Modals with custom Radio UI */}
+      {/* Modals */}
       <SelectionModal
         visible={panelModalVisible}
         setVisible={setPanelModalVisible}
@@ -305,13 +289,7 @@ export default function SystemDetailsScreen() {
   );
 }
 
-function SelectionModal({
-  visible,
-  setVisible,
-  options,
-  selected,
-  onSelect,
-}: any) {
+function SelectionModal({ visible, setVisible, options, selected, onSelect }: any) {
   return (
     <Modal transparent animationType="fade" visible={visible}>
       <Pressable style={styles.modalOverlay} onPress={() => setVisible(false)}>
@@ -439,13 +417,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     marginTop: -42,
     alignSelf: "flex-start",
-    // marginBottom: 40,
-    // marginTop: 10,
   },
-
   nextText: { color: "#FFF", fontWeight: "bold", fontSize: 15 },
   backText: { color: "#FFF", fontWeight: "bold", fontSize: 15 },
-
   progressContainer: { marginTop: 20, alignItems: "center" },
   progressTrack: {
     width: 45,
@@ -456,7 +430,28 @@ const styles = StyleSheet.create({
   },
   progressFill: { width: "60%", height: "100%", backgroundColor: "#34C759" },
 
-  // Modal & Radio Styles
+  // ✅ Loading styles
+  loadingOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingBox: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 30,
+    alignItems: "center",
+    elevation: 10,
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#333",
+  },
+
+  // Modal styles
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -492,6 +487,6 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#000", // Yeh beech wala dot hai jo selected hone par dikhega
+    backgroundColor: "#000",
   },
 });

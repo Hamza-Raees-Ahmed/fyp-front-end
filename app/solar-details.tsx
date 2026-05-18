@@ -5,11 +5,12 @@ import axios from "axios";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
   SafeAreaView,
-  ScrollView,
+ ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -39,6 +40,8 @@ export default function SolarDetailsScreen() {
   const [inverterType, setInverterType] = useState("");
   const [batteryCapacity, setBatteryCapacity] = useState("");
 
+  const [loading, setLoading] = useState(false);
+
   const [panelModalVisible, setPanelModalVisible] = useState(false);
   const [inverterModalVisible, setInverterModalVisible] = useState(false);
 
@@ -52,6 +55,8 @@ export default function SolarDetailsScreen() {
   // GET DATA
   const loadSolarSystem = async () => {
     try {
+      setLoading(true);
+
       const userId = await AsyncStorage.getItem("userId");
 
       if (!userId) return;
@@ -72,6 +77,8 @@ export default function SolarDetailsScreen() {
         "ERROR:",
         error.response?.data || error.message
       );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -182,112 +189,125 @@ export default function SolarDetailsScreen() {
         </Text>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-
-        {/* System Size */}
-        <Text style={styles.inputLabel}>
-          Solar System Size (kW)
-        </Text>
-
-        <View style={styles.inputWrapper}>
-          <TextInput
-            style={styles.input}
-            value={systemSize}
-            onChangeText={setSystemSize}
-            keyboardType="numeric"
-            placeholder="Enter system size"
-            placeholderTextColor="#999"
-          />
-
-          <Ionicons
-            name="create-outline"
-            size={18}
+      {loading ? (
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator
+            size="large"
             color="#4CAF50"
           />
+
+          <Text style={styles.loadingText}>
+            Getting Solar Details...
+          </Text>
         </View>
-
-        {/* Panel Type */}
-        <Text style={styles.inputLabel}>
-          Panel Type
-        </Text>
-
-        <TouchableOpacity
-          style={styles.inputWrapper}
-          onPress={() => setPanelModalVisible(true)}
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
         >
-          <Text style={styles.inputText}>
-            {panelType || "Select Panel Type"}
+
+          {/* System Size */}
+          <Text style={styles.inputLabel}>
+            Solar System Size (kW)
           </Text>
 
-          <Ionicons
-            name="create-outline"
-            size={18}
-            color="#4CAF50"
-          />
-        </TouchableOpacity>
+          <View style={styles.inputWrapper}>
+            <TextInput
+              style={styles.input}
+              value={systemSize}
+              onChangeText={setSystemSize}
+              keyboardType="numeric"
+              placeholder="Enter system size"
+              placeholderTextColor="#999"
+            />
 
-        {/* Inverter Type */}
-        <Text style={styles.inputLabel}>
-          Inverter Type
-        </Text>
+            <Ionicons
+              name="create-outline"
+              size={18}
+              color="#4CAF50"
+            />
+          </View>
 
-        <TouchableOpacity
-          style={styles.inputWrapper}
-          onPress={() => setInverterModalVisible(true)}
-        >
-          <Text style={styles.inputText}>
-            {inverterType || "Select Inverter Type"}
+          {/* Panel Type */}
+          <Text style={styles.inputLabel}>
+            Panel Type
           </Text>
 
-          <Ionicons
-            name="create-outline"
-            size={18}
-            color="#4CAF50"
-          />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.inputWrapper}
+            onPress={() => setPanelModalVisible(true)}
+          >
+            <Text style={styles.inputText}>
+              {panelType || "Select Panel Type"}
+            </Text>
 
-        {/* Battery */}
-        <Text style={styles.inputLabel}>
-          Battery Capacity (kWh)
-        </Text>
+            <Ionicons
+              name="create-outline"
+              size={18}
+              color="#4CAF50"
+            />
+          </TouchableOpacity>
 
-        <View style={styles.inputWrapper}>
-          <TextInput
-            style={styles.input}
-            value={batteryCapacity}
-            onChangeText={setBatteryCapacity}
-            keyboardType="numeric"
-            placeholder="Enter battery capacity"
-            placeholderTextColor="#999"
-          />
-
-          <Ionicons
-            name="create-outline"
-            size={18}
-            color="#4CAF50"
-          />
-        </View>
-
-        {/* Update Button */}
-        <TouchableOpacity
-          style={styles.saveButton}
-          onPress={updateSolardetails}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="save-outline"
-            size={20}
-            color="#fff"
-          />
-
-          <Text style={styles.saveButtonText}>
-            Update Details
+          {/* Inverter Type */}
+          <Text style={styles.inputLabel}>
+            Inverter Type
           </Text>
-        </TouchableOpacity>
-      </ScrollView>
+
+          <TouchableOpacity
+            style={styles.inputWrapper}
+            onPress={() => setInverterModalVisible(true)}
+          >
+            <Text style={styles.inputText}>
+              {inverterType || "Select Inverter Type"}
+            </Text>
+
+            <Ionicons
+              name="create-outline"
+              size={18}
+              color="#4CAF50"
+            />
+          </TouchableOpacity>
+
+          {/* Battery */}
+          <Text style={styles.inputLabel}>
+            Battery Capacity (kWh)
+          </Text>
+
+          <View style={styles.inputWrapper}>
+            <TextInput
+              style={styles.input}
+              value={batteryCapacity}
+              onChangeText={setBatteryCapacity}
+              keyboardType="numeric"
+              placeholder="Enter battery capacity"
+              placeholderTextColor="#999"
+            />
+
+            <Ionicons
+              name="create-outline"
+              size={18}
+              color="#4CAF50"
+            />
+          </View>
+
+          {/* Update Button */}
+          <TouchableOpacity
+            style={styles.saveButton}
+            onPress={updateSolardetails}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="save-outline"
+              size={20}
+              color="#fff"
+            />
+
+            <Text style={styles.saveButtonText}>
+              Update Details
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
 
       {/* Panel Modal */}
       <SelectionModal
@@ -361,6 +381,20 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 25,
     paddingBottom: 120,
+  },
+
+  loaderContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 100,
+  },
+
+  loadingText: {
+    marginTop: 15,
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#4CAF50",
   },
 
   inputLabel: {

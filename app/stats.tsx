@@ -1,4 +1,3 @@
-//done
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import {
@@ -10,9 +9,11 @@ import {
   XCircle,
   Zap,
 } from "lucide-react-native";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
-  Image, // ✅ Image import karna zaroori hai
+  ActivityIndicator,
+  Alert,
+  Image,
   ImageSourcePropType,
   SafeAreaView,
   ScrollView,
@@ -21,8 +22,22 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import * as Notifications from "expo-notifications"; // ✅ NEW
+import { API } from "../services/api.js";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// --- Sub-component: BottomIcon (Isay define karna zaroori tha) ---
+// ✅ NEW: Jab app foreground mein ho tab bhi notification dikhao
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,  // ✅ add karein
+    shouldShowList: true,    // ✅ add karein
+  }),
+});
+
+// --- Sub-component: BottomIcon ---
 interface BottomIconProps {
   imageSource: ImageSourcePropType;
   onPress: () => void;
@@ -36,7 +51,7 @@ const BottomIcon = ({ imageSource, onPress, active }: BottomIconProps) => (
       source={imageSource}
       style={[
         styles.bottomIconImage,
-        { tintColor: active ? "#4caf50" : "#666" }, // Active hone par green, warna gray
+        { tintColor: active ? "#4caf50" : "#666" },
       ]}
       resizeMode="contain"
     />
@@ -45,6 +60,154 @@ const BottomIcon = ({ imageSource, onPress, active }: BottomIconProps) => (
 
 const StatisticsScreen = () => {
   const router = useRouter();
+
+  // --- API State Management ---
+  const [loading, setLoading] = useState(true);
+  const [statsData, setStatsData] = useState<any>(null);
+
+  const API_BASE_URL = API;
+
+  // ✅ NEW: Notification permission maango
+  const registerForNotifications = async (): Promise<boolean> => {
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+
+    if (existingStatus !== "granted") {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== "granted") {
+      Alert.alert(
+        "Notification Permission",
+        "Notifications allow nahi ki gayi. Settings se on karein."
+      );
+      return false;
+    }
+    return true;
+  };
+
+  // ✅ NEW: API data se notification schedule karo aglay ghante ke liye
+  const scheduleHourlyNotification = async (data: any) => {
+    const hasPermission = await registerForNotifications();
+    if (!hasPermission) return;
+
+    // Pehle saari purani scheduled notifications cancel karo
+    await Notifications.cancelAllScheduledNotificationsAsync();
+
+    const solarKw = data?.solar_prediction?.solar_kw ?? 0;
+    const criticalLoad = data?.optimization?.critical_load_watts ?? 0;
+    const totalUsedWatts = data?.optimization?.total_used_watts ?? 0;
+    const applianceStatus = data?.optimization?.appliance_status || {};
+
+    const onAppliances = Object.keys(applianceStatus).filter(
+      (k) => applianceStatus[k] === "ON"
+    );
+    const offAppliances = Object.keys(applianceStatus).filter(
+      (k) => applianceStatus[k] === "OFF"
+    );
+
+    // Notification text banao
+    const onText =
+      onAppliances.length > 0
+        ? `✅ Chalao: ${onAppliances.join(", ")}`
+        : "✅ Koi appliance ON nahi";
+    const offText =
+      offAppliances.length > 0
+        ? `❌ Band karo: ${offAppliances.join(", ")}`
+        : "";
+
+    const body = [
+      `☀️ Solar: ${solarKw} kW`,
+      `⚡ Critical Load: ${criticalLoad}W | Use: ${totalUsedWatts}W`,
+      onText,
+      offText,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    // Aglay ghante ki shuruat calculate karo
+    const nextHour = new Date();
+    nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0);
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "⚡ Energy Update — Agla Ghanta",
+        body: body,
+        sound: true,
+      },
+      trigger: {
+        date: nextHour,
+      },
+    });
+
+    console.log(
+      "✅ Notification scheduled for:",
+      nextHour.toLocaleTimeString()
+    );
+  };
+
+  useEffect(() => {
+    fetchStatistics();
+  }, []);
+
+  const fetchStatistics = async () => {
+    try {
+      const USER_ID = await AsyncStorage.getItem("userId");
+      setLoading(true);
+      const response = await fetch(
+        `${API_BASE_URL}/optimization/status/${USER_ID}`
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch data from backend");
+      }
+
+      const data = await response.json();
+      console.log("Data from Backend:", data);
+      setStatsData(data);
+
+      // ✅ NEW: Data milte hi notification schedule karo
+      await scheduleHourlyNotification(data);
+    } catch (error) {
+      console.error("Error fetching stats:", error);
+      Alert.alert("Error", "Could not load statistics. Check your connection.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --- Helper: Next Hour Time Window ---
+  const getNextHourWindow = () => {
+    const now = new Date();
+    const nextHour = new Date(now);
+    nextHour.setHours(now.getHours() + 1, 0, 0, 0);
+    const endHour = new Date(nextHour);
+    endHour.setHours(nextHour.getHours() + 1);
+
+    const formatOptions: Intl.DateTimeFormatOptions = {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    };
+    return `${nextHour.toLocaleTimeString([], formatOptions)} - ${endHour.toLocaleTimeString([], formatOptions)}`;
+  };
+
+  // --- Dynamic Data Extraction ---
+  const solarKw = statsData?.solar_prediction?.solar_kw ?? 0;
+  const criticalLoad = statsData?.optimization?.critical_load_watts ?? 0;
+  const totalUsedWatts = statsData?.optimization?.total_used_watts ?? 0;
+
+  const isSolarLowerThanCritical =
+    (statsData?.solar_prediction?.solar_watts || 0) < criticalLoad;
+
+  const applianceStatus = statsData?.optimization?.appliance_status || {};
+  const recommendedAppliances = Object.keys(applianceStatus).filter(
+    (key) => applianceStatus[key] === "ON"
+  );
+  const avoidedAppliances = Object.keys(applianceStatus).filter(
+    (key) => applianceStatus[key] === "OFF"
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -56,133 +219,147 @@ const StatisticsScreen = () => {
         <Text style={styles.headerTitle}>Statistics</Text>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <Text style={styles.subHeader}>Next hour Energy insights</Text>
-
-        {/* Prediction Window Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Clock size={20} color="#666" />
-            <Text style={styles.cardTitle}>Prediction Window</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.row}>
-            <Sun size={32} color="#FDB813" />
-            <View style={styles.rowTextContainer}>
-              <Text style={styles.boldText}>Next Hour: 4:00PM - 5:00PM</Text>
-              <Text style={styles.grayText}>
-                Estimated solar production: 0.22kW
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Estimated Load Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Zap size={20} color="#4CAF50" />
-            <Text style={styles.cardTitle}>Estimated Load - Next hour</Text>
-          </View>
-          <View style={styles.divider} />
-
-          <View style={styles.loadRow}>
-            <Text style={styles.loadLabel}>Fans</Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: "70%", backgroundColor: "#C0FF00" },
-                ]}
-              />
-            </View>
-            <Text style={styles.loadValue}>160W</Text>
-          </View>
-
-          <View style={styles.loadRow}>
-            <Text style={styles.loadLabel}>Lights</Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: "50%", backgroundColor: "#C0FF00" },
-                ]}
-              />
-            </View>
-            <Text style={styles.loadValue}>100W</Text>
-          </View>
-
-          <View style={styles.divider} />
-          <Text style={styles.criticalLoad}>Critical Load: 260W</Text>
-        </View>
-
-        {/* Appliance Recommendation Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Laptop size={20} color="#666" />
-            <Text style={styles.cardTitle}>
-              Appliance Recommendation - Next hour
-            </Text>
-          </View>
-
-          <View style={styles.recommendationItem}>
-            <XCircle size={22} color="#FF5252" />
-            <Text style={styles.recText}>AC - High load</Text>
-            <Text style={[styles.recValue, { color: "#FF5252" }]}>1200W</Text>
-          </View>
-
-          <View style={styles.recommendationItem}>
-            <XCircle size={22} color="#FF5252" />
-            <Text style={styles.recText}>Washing Machine - High load</Text>
-            <Text style={[styles.recValue, { color: "#FF5252" }]}>800W</Text>
-          </View>
-
-          <View style={styles.recommendationItem}>
-            <CheckCircle2 size={22} color="#4CAF50" />
-            <Text style={styles.recText}>Fans</Text>
-          </View>
-
-          <View style={styles.recommendationItem}>
-            <CheckCircle2 size={22} color="#4CAF50" />
-            <Text style={styles.recText}>Lights</Text>
-          </View>
-        </View>
-
-        {/* Personalized Tips Section */}
-        <View style={styles.tipsSection}>
-          <Text style={styles.tipsTitle}>Recommendations</Text>
-          <Text style={styles.tipsSubtitle}>
-            Personalized tips for optimizing energy
+      {loading ? (
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color="#4CAF50" />
+          <Text style={{ marginTop: 10, color: "#666" }}>
+            Loading insights...
           </Text>
+        </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          <Text style={styles.subHeader}>Next hour Energy insights</Text>
 
-          <View style={styles.tipCardBorder}>
-            <View style={styles.tipCardInner}>
-              <Text style={styles.tipText}>
-                Solar generation is lower than critical load. Avoid running high
-                power appliances this hour.
-              </Text>
-              <Text style={styles.todayLabel}>Today</Text>
+          {/* Prediction Window Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Clock size={20} color="#666" />
+              <Text style={styles.cardTitle}>Prediction Window</Text>
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.row}>
+              <Sun size={32} color="#FDB813" />
+              <View style={styles.rowTextContainer}>
+                <Text style={styles.boldText}>
+                  Next Hour: {getNextHourWindow()}
+                </Text>
+                <Text style={styles.grayText}>
+                  Estimated solar production: {solarKw} kW
+                </Text>
+              </View>
             </View>
           </View>
 
-          <LinearGradient
-            colors={["#1B9C1B", "#C0FF00"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.gradientTipCard}
-          >
-            <Text style={styles.gradientTipText}>
-              Shift AC usage to 12-3pm. Expected Solar availability is higher at
-              that time.
-            </Text>
-            <Text style={styles.todayLabelWhite}>Today</Text>
-          </LinearGradient>
-        </View>
-      </ScrollView>
+          {/* Estimated Load Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Zap size={20} color="#4CAF50" />
+              <Text style={styles.cardTitle}>Estimated Load - Next hour</Text>
+            </View>
+            <View style={styles.divider} />
 
-      {/* ✅ Consistent Bottom Bar */}
+            {recommendedAppliances.length > 0 ? (
+              recommendedAppliances.map((appName, index) => (
+                <View key={index} style={styles.loadRow}>
+                  <Text style={styles.loadLabel} numberOfLines={1}>
+                    {appName}
+                  </Text>
+                  <View style={styles.progressBarBg}>
+                    <View
+                      style={[
+                        styles.progressBarFill,
+                        { width: "100%", backgroundColor: "#C0FF00" },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.loadValue}>ON</Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.grayText}>No active load recommendations.</Text>
+            )}
+
+            <View style={styles.divider} />
+            <Text style={styles.criticalLoad}>Critical Load: {criticalLoad}W</Text>
+            <Text
+              style={[
+                styles.criticalLoad,
+                { color: "#666", fontSize: 13, marginTop: 5 },
+              ]}
+            >
+              Total Projected Use: {totalUsedWatts}W
+            </Text>
+          </View>
+
+          {/* Appliance Recommendation Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Laptop size={20} color="#666" />
+              <Text style={styles.cardTitle}>Appliance Recommendation</Text>
+            </View>
+
+            {avoidedAppliances.map((appName, index) => (
+              <View key={`avoid-${index}`} style={styles.recommendationItem}>
+                <XCircle size={22} color="#FF5252" />
+                <Text style={styles.recText}>{appName} - Turn Off</Text>
+                <Text style={[styles.recValue, { color: "#FF5252" }]}>OFF</Text>
+              </View>
+            ))}
+
+            {recommendedAppliances.map((appName, index) => (
+              <View key={`rec-${index}`} style={styles.recommendationItem}>
+                <CheckCircle2 size={22} color="#4CAF50" />
+                <Text style={styles.recText}>{appName}</Text>
+                <Text style={[styles.recValue, { color: "#4CAF50" }]}>ON</Text>
+              </View>
+            ))}
+
+            {avoidedAppliances.length === 0 &&
+              recommendedAppliances.length === 0 && (
+                <Text style={styles.grayText}>
+                  No recommendations available right now.
+                </Text>
+              )}
+          </View>
+
+          {/* Personalized Tips Section */}
+          <View style={styles.tipsSection}>
+            <Text style={styles.tipsTitle}>Recommendations</Text>
+            <Text style={styles.tipsSubtitle}>
+              Personalized tips for optimizing energy
+            </Text>
+
+            <View style={styles.tipCardBorder}>
+              <View style={styles.tipCardInner}>
+                <Text style={styles.tipText}>
+                  {isSolarLowerThanCritical
+                    ? "Solar generation is lower than critical load. Avoid running high power appliances this hour."
+                    : "Solar generation looks good! You can comfortably run your appliances."}
+                </Text>
+                <Text style={styles.todayLabel}>Today</Text>
+              </View>
+            </View>
+
+            <LinearGradient
+              colors={["#1B9C1B", "#C0FF00"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.gradientTipCard}
+            >
+              <Text style={styles.gradientTipText}>
+                Shift high load usage to peak solar hours (12 PM - 3 PM) to
+                maximize savings.
+              </Text>
+              <Text style={styles.todayLabelWhite}>Today</Text>
+            </LinearGradient>
+          </View>
+        </ScrollView>
+      )}
+
+      {/* Consistent Bottom Bar */}
       <View style={styles.bottomBar}>
         <BottomIcon
           imageSource={require("../assets/images/home.png")}
@@ -213,6 +390,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#FFFFFF",
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
   },
   header: {
     flexDirection: "row",
@@ -285,7 +467,7 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   loadLabel: {
-    width: 50,
+    width: 80,
     fontSize: 14,
     color: "#444",
   },
@@ -302,16 +484,18 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   loadValue: {
-    width: 45,
+    width: 35,
     fontSize: 13,
-    color: "#666",
-    fontWeight: "500",
+    color: "#4CAF50",
+    fontWeight: "bold",
+    textAlign: "right",
   },
   criticalLoad: {
     fontSize: 15,
     color: "#444",
     textAlign: "left",
     paddingLeft: 5,
+    fontWeight: "bold",
   },
   recommendationItem: {
     flexDirection: "row",
